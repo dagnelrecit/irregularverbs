@@ -157,3 +157,14 @@ const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfy…/exec";
 | Les résultats n'arrivent pas | Vérifie que le déploiement est bien « Qui a accès : **Tout le monde** » et que l'URL se termine par `/exec`. |
 | Une modification de `Code.gs` ne s'applique pas | Publie une **nouvelle version** du déploiement (voir l'étape 1). |
 | Pas de son 🔊 | La voix dépend du navigateur. Chrome et Edge ont des voix anglaises par défaut. |
+
+---
+
+## 🔗 Utilisation avec le hub d'entraînement (connexion unique)
+
+Cette version peut recevoir ses élèves et ses enseignants **depuis le hub** : ils arrivent déjà connectés (jeton signé dans l'adresse, `#hub=…`), sans retaper leur NIP. L'ancienne connexion reste disponible tant que `HUB_OBLIGATOIRE` vaut `false`.
+
+* **Script** (`apps-script/Code.gs`) : identifiant d'application `HUB_APP_ID = 'verbes'`; menu **🔗 Coller le secret du hub** et **🔗 Exporter les comptes pour le hub**.
+* **Site** (`js/config.js`) : `HUB_URL` (adresse du hub) et `HUB_OBLIGATOIRE`.
+* Avec le hub, les écoles, les groupes, les comptes enseignants et les NIP se gèrent dans le **hub**; ici, on garde les résultats, la progression et le contenu propre à les verbes irréguliers.
+* Procédure complète : **`MIGRATION.md` du dossier du hub**.

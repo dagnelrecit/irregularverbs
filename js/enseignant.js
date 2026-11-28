@@ -13,6 +13,8 @@
   const nomEcole = (id) => ((infoGroupes.ecoles || []).find((e) => e.id === id) || {}).nom || id;
   const libGroupe = (g) => { const i = String(g).lastIndexOf('-'); return i > 0 ? nomEcole(g.slice(0, i)) + ' · ' + g.slice(i + 1) : g; };
   const estAdmin = () => auth && auth.session.role === 'admin';
+  const enHub = () => !!(auth && auth.session && auth.session.hub);
+  const versHub = () => { if (VI.HUB) location.href = VI.HUB + 'enseignant.html'; };
 
   const lireAuth = () => { try { return JSON.parse(sessionStorage.getItem('vi:auth')); } catch (e) { return null; } };
   const ecrireAuth = (v) => { try { v ? sessionStorage.setItem('vi:auth', JSON.stringify(v)) : sessionStorage.removeItem('vi:auth'); } catch (e) {} };
@@ -48,6 +50,7 @@
   });
 
   function deconnecter(message) {
+    if (enHub()) { auth = null; ecrireAuth(null); lignes = []; if (VI.HUB) { if (message) VI.toast(esc(message), 'erreur'); setTimeout(versHub, message ? 1200 : 0); return; } }
     if (auth) VI.api('logout', { token: auth.token }).catch(() => {});
     auth = null; ecrireAuth(null); lignes = [];
     montrer('#ecran-nip');
@@ -69,15 +72,20 @@
     const admin = estAdmin();
     $('#qui').textContent = (admin ? '🛡️ ' : '🧑‍🏫 ') + auth.session.nom;
     $('#titre-tdb').textContent = admin ? 'Tableau de bord · Administration' : 'Tableau de bord';
+    if (enHub()) { // comptes, écoles, groupes et NIP se gèrent dans le hub
+      $('#btn-deconnexion').textContent = '← Hub';
+      $('#btn-creer-groupe').closest('.carte').hidden = true;
+      $('#btn-nip-changer').closest('.carte').hidden = true;
+    }
     $('#onglet-groupes').textContent = admin ? '🏫 Groupes' : '🏫 Mes groupes';
-    $$('[data-admin]').forEach((el) => { el.hidden = !admin; });
+    $$('[data-admin]').forEach((el) => { el.hidden = !admin || (enHub() && el.hasAttribute('data-onglet') && ['ecoles', 'enseignants'].includes(el.dataset.onglet)); });
     // revenir au premier onglet
     $$('.onglets button').forEach((x, i) => x.setAttribute('aria-selected', String(i === 0)));
     $$('[data-panneau]').forEach((p) => { p.hidden = p.dataset.panneau !== 'eleves'; });
     $('#filtres').hidden = false;
     montrer('#ecran-tdb');
     const taches = [chargerResultats(), chargerGroupes()];
-    if (admin) taches.push(chargerVerbes(), chargerEnseignants(), chargerEtatPhrases());
+    if (admin) taches.push(chargerVerbes(), chargerEtatPhrases()); if (admin && !enHub()) taches.push(chargerEnseignants());
     await Promise.all(taches);
   }
   async function chargerResultats() {
@@ -94,7 +102,7 @@
     } catch (err) { if (auth) VI.toast('Erreur : ' + esc(err.message), 'erreur'); }
     finally { $('#btn-actualiser').disabled = false; $('#btn-actualiser').textContent = '↻ Actualiser'; }
   }
-  $('#btn-actualiser').addEventListener('click', () => { chargerResultats(); chargerGroupes(); if (estAdmin()) chargerEnseignants(); });
+  $('#btn-actualiser').addEventListener('click', () => { chargerResultats(); chargerGroupes(); if (estAdmin() && !enHub()) chargerEnseignants(); });
 
   function groupesConnus() {
     const ens = new Set(lignes.map((l) => l.groupe));
@@ -252,9 +260,9 @@
       });
       const w = (n, t) => (t ? (n / t) * 100 : 0).toFixed(1) + '%';
       zone.innerHTML = `<div class="compte-tete">
-          <div><b>Compte élève</b> · ${info.nipDefini ? '🔒 NIP défini' : (info.existe ? '🔓 NIP réinitialisé : l\'élève en choisira un nouveau' : 'Aucun compte (première connexion à venir)')}
+          <div><b>Compte élève</b> · ${enHub() ? '🔗 Compte géré par le hub' : info.nipDefini ? '🔒 NIP défini' : (info.existe ? '🔓 NIP réinitialisé : l\'élève en choisira un nouveau' : 'Aucun compte (première connexion à venir)')}
           ${info.maj ? `<br><span class="muted petit">Progression sauvegardée le ${new Date(info.maj).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' })}</span>` : ''}</div>
-          ${info.nipDefini ? `<button class="btn btn-fantome btn-petit btn-texte-danger" id="btn-reset-nip" data-code="${esc(code)}">Réinitialiser le NIP</button>` : ''}
+          ${info.nipDefini && !enHub() ? `<button class="btn btn-fantome btn-petit btn-texte-danger" id="btn-reset-nip" data-code="${esc(code)}">Réinitialiser le NIP</button>` : ''}
         </div>
         ${info.progression ? `<div class="detail-maitrise">${blocs.map((e, i) => `<div><small>Bloc ${i + 1}</small>
           <span class="jauge jauge-etat"><span class="seg-ok" style="width:${w(e.ok, e.total)}"></span><span class="seg-voie" style="width:${w(e.voie, e.total)}"></span><span class="seg-revoir" style="width:${w(e.revoir, e.total)}"></span></span>
@@ -372,7 +380,7 @@
       infoGroupes = { groupes: rep.groupes || [], orphelins: rep.orphelins || [], enseignants: rep.enseignants || [], ecoles: rep.ecoles || [] };
       remplirGroupes();
       rendreGroupes();
-      if (estAdmin()) rendreEcoles();
+      if (estAdmin() && !enHub()) rendreEcoles();
       rendre();
     } catch (err) { if (auth) VI.toast('Erreur : ' + esc(err.message), 'erreur'); }
   }
@@ -389,18 +397,18 @@
       ? ecolesActives.map((e) => `<option value="${esc(e.id)}" ${e.id === ecoleChoisie ? 'selected' : ''}>${esc(e.nom)}</option>`).join('')
       : '<option value="">Aucune école (l\'administrateur doit en créer une)</option>';
     const gs = infoGroupes.groupes.slice().sort((a, b) => a.groupe.localeCompare(b.groupe, 'fr', { numeric: true }));
-    $('#table-groupes').innerHTML = `<thead><tr><th>École</th><th>Groupe</th>${admin ? '<th>Propriétaire</th>' : ''}<th>Résultats</th><th>Actions</th></tr></thead><tbody>${
+    $('#table-groupes').innerHTML = `<thead><tr><th>École</th><th>Groupe</th>${admin && !enHub() ? '<th>Propriétaire</th>' : ''}<th>Résultats</th><th>Actions</th></tr></thead><tbody>${
       gs.length ? gs.map((g) => `<tr>
         <td>${esc(nomEcole(g.groupe.slice(0, g.groupe.lastIndexOf('-'))))}</td><td class="mono">${esc(g.groupe.slice(g.groupe.lastIndexOf('-') + 1))}</td>
-        ${admin ? `<td><select class="sel-proprio" data-groupe="${esc(g.groupe)}" aria-label="Propriétaire du groupe ${esc(g.groupe)}">${optionsProprio(g.enseignant)}</select></td>` : ''}
+        ${admin && !enHub() ? `<td><select class="sel-proprio" data-groupe="${esc(g.groupe)}" aria-label="Propriétaire du groupe ${esc(g.groupe)}">${optionsProprio(g.enseignant)}</select></td>` : ''}
         <td>${g.resultats}</td>
         <td><div class="actions" style="margin:0">
           <button class="btn btn-fantome btn-petit" data-confirmer data-action="vider" data-groupe="${esc(g.groupe)}" ${g.resultats ? '' : 'disabled'}>Effacer les résultats</button>
-          <button class="btn btn-fantome btn-petit btn-texte-danger" data-confirmer data-action="supprimer" data-groupe="${esc(g.groupe)}">Supprimer le groupe</button>
+          ${enHub() ? '' : `<button class="btn btn-fantome btn-petit btn-texte-danger" data-confirmer data-action="supprimer" data-groupe="${esc(g.groupe)}">Supprimer le groupe</button>`}
         </div></td></tr>`).join('')
-      : `<tr><td colspan="${admin ? 5 : 4}" class="vide">${admin ? 'Aucun groupe.' : 'Tu n\'as pas encore de groupe : crée-le ci-dessus pour que tes élèves puissent se connecter.'}</td></tr>`}</tbody>`;
+      : `<tr><td colspan="${admin && !enHub() ? 5 : 4}" class="vide">${enHub() ? 'Aucun groupe : ils se créent dans le hub.' : admin ? 'Aucun groupe.' : 'Tu n\'as pas encore de groupe : crée-le ci-dessus pour que tes élèves puissent se connecter.'}</td></tr>`}</tbody>`;
 
-    if (admin) {
+    if (admin && !enHub()) {
       const o = infoGroupes.orphelins;
       $('#zone-orphelins').innerHTML = o.length ? `<div class="carte zone-danger" style="margin-top:1rem">
         <h2>⚠️ Résultats sans groupe enregistré</h2>
@@ -623,5 +631,10 @@
   /* ---------------- Démarrage ---------------- */
   if (!VI.urlConfiguree()) { montrer('#non-configure'); return; }
   auth = lireAuth();
+  const arrivee = VI.lireJetonHub();   // arrivée depuis le hub
+  if (arrivee && (arrivee.p.r === 't' || arrivee.p.r === 'a')) {
+    auth = { token: arrivee.jeton, session: { role: arrivee.p.r === 'a' ? 'admin' : 'enseignant', nom: arrivee.p.nom || arrivee.p.id, hub: true } };
+    ecrireAuth(auth);
+  }
   if (auth && auth.token) ouvrirTableau().catch(() => {}); else { montrer('#ecran-nip'); $('#in-id').focus(); }
 })();

@@ -146,6 +146,7 @@
   const codeAffiche = (code) => { const m = RX_CODE.exec(code); return m ? (m[1] === 'LOCAL' ? '' : nomEcole(m[1]) + ' · ') + m[2] + '-' + m[3] : code; };
 
   function afficherConnexion() {
+    if (VI.hubObligatoire()) { location.replace(VI.HUB); return; }
     eleve = null; profil = null; etapeNip = null; ecrireSessionOnglet(null); majEntete();
     purgerJetons();
     $('#champ-ecole').hidden = LOCAL;
@@ -257,7 +258,7 @@
       afficherConnexion();
     }
   });
-  $('#btn-changer-eleve').addEventListener('click', afficherConnexion);
+  $('#btn-changer-eleve').addEventListener('click', () => { if (VI.HUB && (VI.viaHub() || VI.hubObligatoire())) { viderFile(); location.href = VI.HUB; } else afficherConnexion(); });
 
   /* ---------------- Fusion de deux progressions (appareil + serveur) ---------------- */
   function profilVide() { return { xp: 0, boites: {}, badges: [], jours: [], sprint: {}, historique: [] }; }
@@ -1070,8 +1071,17 @@
   VI.initApparence($('#btn-theme'), $('#btn-lecture'));
   VI.store.del('vi:dernier'); // ancienne reconnexion automatique (remplacée par le NIP)
   const enCours = lireSessionOnglet();   // même onglet déjà connecté (ex. page actualisée)
-  if (enCours && RX_CODE.test(enCours) && (LOCAL || jeton(enCours))) reussirConnexion(enCours, null, null);
+  const arrivee = VI.lireJetonHub();     // arrivée depuis le hub
+  if (arrivee && arrivee.p.r === 'e' && RX_CODE.test(String(arrivee.p.code))) {
+    const code = arrivee.p.code;
+    VI.store.set('vi:jeton:' + code, arrivee.jeton); VI.store.set('vi:hub', true);
+    $('#btn-changer-eleve').textContent = '← Hub';
+    VI.api('studentSession', { code, token: arrivee.jeton }, 15000)
+      .then((rep) => reussirConnexion(code, null, rep.progression || null))
+      .catch((e) => { if (e.serveur) { afficherConnexion(); VI.toast(esc(e.message), 'erreur'); } else reussirConnexion(code, null, null); });
+  } else if (enCours && RX_CODE.test(enCours) && (LOCAL || jeton(enCours))) reussirConnexion(enCours, null, null);
   else afficherConnexion();
+  if (VI.viaHub()) $('#btn-changer-eleve').textContent = '← Hub';
   majSync();
   viderFile();
   chargerEcoles().then(() => { if (eleve) eleve.nomEcole = nomEcole(eleve.ecole); });

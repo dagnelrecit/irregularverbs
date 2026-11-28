@@ -37,6 +37,21 @@ VI.api = async function (action, donnees = {}, delaiMs = 15000) {
   } finally { clearTimeout(minuterie); }
 };
 
+/* ---------- Hub : connexion unique ---------- */
+VI.HUB = /^https:\/\//.test(String(typeof HUB_URL === 'string' ? HUB_URL : '')) ? HUB_URL : '';
+VI.hubObligatoire = () => !!VI.HUB && HUB_OBLIGATOIRE === true;
+VI.viaHub = () => !!VI.HUB && VI.store.get('vi:hub', false);
+VI.decoderJeton = function (t) {
+  return JSON.parse(decodeURIComponent(escape(atob(t.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')))));
+};
+/** Le hub envoie la personne avec un jeton signé dans l'adresse (#hub=…, jamais transmis à un serveur). */
+VI.lireJetonHub = function () {
+  let m; try { m = /(?:^|[#&])hub=([\w.-]+)/.exec(location.hash); } catch (e) { return null; }
+  if (!m) return null;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ok */ }
+  try { const p = VI.decoderJeton(m[1]); return Date.now() > p.exp ? null : { jeton: m[1], p }; } catch (e) { return null; }
+};
+
 /* ---------- Texte et validation ---------- */
 VI.norm = (s) => String(s ?? '')
   .toLowerCase()
