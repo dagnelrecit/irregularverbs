@@ -9,7 +9,7 @@
 const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyFHGei62fMCdOmznImv3gg96yKbXwq0lkag9X4SzYvhhLuqpvaM_NTgyQI8igB-pWo3g/exec";
 
 const HUB_URL = "https://dagnelrecit.github.io/hub-eleves/";   // Verbes : const HUB_URL = "…";
-const HUB_OBLIGATOIRE = false;                                  // Verbes : const HUB_OBLIGATOIRE = false;
+const HUB_OBLIGATOIRE = true;                                  // Verbes : const HUB_OBLIGATOIRE = false;
 
 // Nombre de questions par mode
 const CONFIG = {
