@@ -211,6 +211,8 @@ textarea { min-height: 200px; font-family: var(--mono); font-size: .9rem; line-h
 .famille { margin-bottom: 1rem; }
 .famille header { margin-bottom: .8rem; }
 .famille h2 { display: flex; align-items: center; gap: .5rem; }
+.famille-tete { display: flex; align-items: center; justify-content: space-between; gap: .6rem 1rem; flex-wrap: wrap; }
+.btn-pratiquer-famille { white-space: nowrap; }
 .compte { font-size: .75rem; background: var(--surface-2); padding: .1em .6em; border-radius: 99px; color: var(--muted); }
 .tableau-etude { display: flex; flex-direction: column; }
 .ligne { display: grid; grid-template-columns: repeat(3, 1fr) 1.3fr 40px; gap: .5rem; align-items: center; padding: .55rem .3rem; border-top: 1px solid var(--border); }

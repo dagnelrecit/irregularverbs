@@ -351,7 +351,13 @@
     $('#liste-etude').innerHTML = VI.ORDRE_FAMILLES.filter((f) => groupes[f]).map((f) => {
       const F = VI.FAMILLES[f];
       return `<section class="carte famille">
-        <header><h2>${esc(F.nom)} <span class="compte">${groupes[f].length}</span></h2><p class="muted">${esc(F.explication)} <i>(${esc(F.exemple)})</i></p></header>
+        <header>
+          <div class="famille-tete">
+            <h2>${esc(F.nom)} <span class="compte">${groupes[f].length}</span></h2>
+            <button type="button" class="btn btn-secondaire btn-petit btn-pratiquer-famille" data-pratiquer="${f}" aria-label="Pratiquer seulement la famille « ${esc(F.nom)} »">🎯 Pratiquer cette famille</button>
+          </div>
+          <p class="muted">${esc(F.explication)} <i>(${esc(F.exemple)})</i></p>
+        </header>
         <div class="tableau-etude" role="table">
           <div class="ligne entete-ligne" role="row">${VI.ORDRE.map((c) => `<span role="columnheader">${VI.FORMES[c].label}</span>`).join('')}<span></span></div>
           ${groupes[f].map((v) => `<div class="ligne" role="row">
@@ -371,6 +377,7 @@
   }
   $('#seg-cacher').addEventListener('click', (e) => { const b = e.target.closest('[data-cacher]'); if (b) { colonneCachee = b.dataset.cacher; appliquerCache(); } });
   $('#liste-etude').addEventListener('click', (e) => {
+    const p = e.target.closest('[data-pratiquer]'); if (p) { demarrer('entrainement', { famille: p.dataset.pratiquer }); return; }
     const m = e.target.closest('.masque'); if (m) { m.parentElement.classList.remove('cachee'); return; }
     const a = e.target.closest('[data-dire]'); if (a) VI.parler(a.dataset.dire);
   });
@@ -388,20 +395,27 @@
   }
 
   /* ---------------- Démarrer une activité ---------------- */
-  function demarrer(mode) {
+  // opts.famille : pratiquer seulement une famille de verbes (ex. 'ABN'), lancée depuis « Étudier ».
+  // On garde le mode « entrainement » pour que la feuille Google et le tableau de bord enseignant restent compatibles.
+  function demarrer(mode, opts = {}) {
     if (mode === 'etude') return afficherEtude();
     if (mode === 'phrases' || mode === 'erreurs' || mode === 'vraifaux') return demarrerSpecial(mode);
-    const pool = mode === 'difficiles' ? difficilesDuBloc(choix.bloc) : verbesDuBloc(choix.bloc);
-    if (!pool.length) { VI.toast('Aucun verbe disponible pour ce bloc.'); return; }
+    const famille = opts.famille && VI.FAMILLES[opts.famille] ? opts.famille : null;
+    const pool = mode === 'difficiles' ? difficilesDuBloc(choix.bloc)
+      : famille ? verbesDuBloc(choix.bloc).filter((v) => VI.famille(v) === famille)
+      : verbesDuBloc(choix.bloc);
+    if (!pool.length) { VI.toast(famille ? 'Aucun verbe de cette famille dans ce bloc.' : 'Aucun verbe disponible pour ce bloc.'); return; }
     session = {
-      id: VI.uid(), mode, type: 'formes', bloc: choix.bloc, pool, debut: Date.now(), index: 0,
-      total: mode === 'quiz' ? CONFIG.questionsQuiz : mode === 'entrainement' ? CONFIG.questionsEntrainement
+      id: VI.uid(), mode, famille, type: 'formes', bloc: choix.bloc, pool, debut: Date.now(), index: 0,
+      total: mode === 'quiz' ? CONFIG.questionsQuiz
+           : famille ? Math.min(CONFIG.questionsEntrainement, Math.max(pool.length * 2, 4))
+           : mode === 'entrainement' ? CONFIG.questionsEntrainement
            : mode === 'difficiles' ? Math.min(CONFIG.questionsDifficiles, Math.max(pool.length * 2, 4)) : Infinity,
       file: [], recents: [], resultats: [], points: 0, max: 0, serie: 0, serieMax: 0, xp: 0,
       maitriseAvant: maitrise(choix.bloc).ok, minuterie: null, auto: null
     };
     if (mode === 'quiz') { while (session.file.length < session.total) session.file.push(...VI.melanger(pool)); session.file.length = session.total; }
-    $('#etiquette-mode').textContent = MODES[mode].icone + ' ' + MODES[mode].titre + ' · Bloc ' + choix.bloc;
+    $('#etiquette-mode').textContent = etiquetteSession(session);
     $('#btn-indice').hidden = mode === 'sprint';
     $('#btn-indice').innerHTML = mode === 'quiz' ? '💡 Indice <small>(−50 %)</small>' : '💡 Indice';
     $('#serie-live').textContent = '';
@@ -588,7 +602,7 @@
   $('#btn-quitter').addEventListener('click', () => {
     if (!session) return afficherAccueil();
     if (session.resultats.length) terminer(false); // activité interrompue : résultats envoyés, mais pas de badge
-    else { arreterSession(); afficherAccueil(); }
+    else { const fam = session.famille; arreterSession(); fam ? afficherEtude() : afficherAccueil(); }
   });
 
   function arreterSession() {
@@ -604,9 +618,13 @@
     return PHRASES.filter((p) => parBase[VI.norm(p.v)]).map((p) => Object.assign({ verbe: parBase[VI.norm(p.v)] }, p));
   }
   const CARTES = { formes: 'form-question', phrase: 'form-phrase', vf: 'carte-vf', chasse: 'form-chasse' };
+  function etiquetteSession(s) {
+    if (s.famille) return '🎯 ' + VI.FAMILLES[s.famille].nom + ' · Bloc ' + s.bloc;
+    return MODES[s.mode].icone + ' ' + MODES[s.mode].titre + ' · Bloc ' + s.bloc;
+  }
   function montrerCarte(type) {
     Object.values(CARTES).forEach((id) => { $('#' + id).hidden = id !== CARTES[type]; });
-    $$('[data-etiquette]').forEach((el) => { el.textContent = MODES[session.mode].icone + ' ' + MODES[session.mode].titre + ' · Bloc ' + session.bloc; });
+    $$('[data-etiquette]').forEach((el) => { el.textContent = etiquetteSession(session); });
   }
   function majBoite(v, tout, indice) {
     const cle = VI.cle(v);
@@ -995,7 +1013,8 @@
       return `<li><span lang="en"><b>${esc(f[0])}</b> → ${esc(f[1])} → ${esc(f[2])}</span><span class="muted">${esc(VI.premiere(v.fr))}</span>${VI.audioDispo() ? `<button class="btn-icone btn-audio" data-dire="${esc(f.join(' → '))}" aria-label="Écouter">🔊</button>` : ''}</li>`;
     }).join('')}</ul><button class="btn btn-secondaire" id="btn-pratiquer-rates">🧠 Pratiquer ces verbes maintenant</button>` : '';
 
-    $('#btn-res-rejouer').onclick = () => demarrer(s.mode);
+    $('#btn-res-rejouer').onclick = () => demarrer(s.mode, { famille: s.famille });
+    $('#btn-res-etude').hidden = !s.famille;
     const bp = $('#btn-pratiquer-rates'); if (bp) bp.onclick = () => demarrer('difficiles');
 
     majEntete();
@@ -1005,6 +1024,7 @@
   }
 
   $('#btn-res-accueil').addEventListener('click', afficherAccueil);
+  $('#btn-res-etude').addEventListener('click', afficherEtude);
   $('#res-revoir').addEventListener('click', (e) => { const a = e.target.closest('[data-dire]'); if (a) VI.parler(a.dataset.dire); });
 
   /* ---------------- Envoi et file d'attente hors-ligne ---------------- */
